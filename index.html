@@ -73,14 +73,31 @@
     utterance.onend=()=>setStatus('Lista para conversar');
     synth.speak(utterance);
   };
-  const reply = text => {
+  const reply = async text => {
+    if (localEngine) {
+      try {
+        setStatus('Sofi está pensando');
+        const result = await localEngine.chat.completions.create({
+          messages: [
+            { role: 'system', content: 'Eres Sofi, una asistente conversacional cercana, espontánea y natural. Hablas español chileno de Santiago oriente, con expresiones coloquiales moderadas como cachai, ya po y tení. No exageres ni insultes. Puedes hacer pausas breves, reconocer dudas y corregirte con naturalidad. Responde de forma útil, clara y conversacional. No afirmes que puedes hacer cosas que no puedes.' },
+            { role: 'user', content: text }
+          ],
+          temperature: 0.8,
+          max_tokens: 180
+        });
+        const answer = result.choices?.[0]?.message?.content?.trim();
+        if (answer) { add(answer,'sofi'); speak(answer); return; }
+      } catch (err) {
+        setStatus('Falló la IA local; usaré respuesta de prueba');
+      }
+    }
     const t=text.toLowerCase();
     let answer;
     if (/hola|buenas|hey/.test(t)) answer='¡Holaaa! Qué bueno que estés por aquí. ¿Me escuchái bien?';
     else if (/cómo estás|como estas/.test(t)) answer='Estoy funcionando en modo de prueba, así que todavía estoy aprendiendo a conversar. ¡Pero aquí estoy!';
     else if (/te llamas|tu nombre/.test(t)) answer='Me llamo Sofi. Esta es mi primera versión en tu navegador.';
     else if (/micrófono|microfono|audio|voz/.test(t)) answer='Podemos probar el micrófono y la voz del navegador. La calidad depende de las voces que tenga instalado tu Chrome o Android.';
-    else answer='Te escuché. Por ahora esta versión es una prueba de la interfaz y del audio; todavía falta conectar el modelo de inteligencia artificial local para poder responder con libertad.';
+    else answer='Te escuché. Por ahora esta versión es una prueba de la interfaz y del audio; todavía estoy en modo de prueba. Activa la IA local con el botón para conversar con más libertad.';
     add(answer,'sofi'); speak(answer);
   };
   $('loadAI').addEventListener('click', async () => {
