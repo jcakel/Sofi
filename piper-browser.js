@@ -5,7 +5,7 @@
 
 const PH_CFG = { pad: "_", bos: "^", eos: "$", interspersePad: true, addBos: true, addEos: true };
 
-ort.env.wasm.wasmPaths = "https://raw.githubusercontent.com/piper-tts/piper-tts.github.io/main/vendor/ort/";
+ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/gh/piper-tts/piper-tts.github.io@main/vendor/ort/";
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
 let phonemizerPromise;
@@ -15,7 +15,7 @@ function getPhonemizer() {
     const mod = await createPiperPhonemize({
       print: line => out.push(JSON.parse(line)),
       printErr: line => console.warn("[espeak]", line),
-      locateFile: f => "https://raw.githubusercontent.com/piper-tts/piper-tts.github.io/main/vendor/phonemize/" + f,
+      locateFile: f => "https://cdn.jsdelivr.net/gh/piper-tts/piper-tts.github.io@main/vendor/phonemize/" + f,
     });
     return {
       // returns [{ text, processed_text, phonemes: [...], phoneme_ids: [...] }] per input text
