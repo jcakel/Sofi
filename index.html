@@ -80,12 +80,12 @@
     piperLoading = (async () => {
       if (!window.Piper || !window.createPiperPhonemize || !window.ort) throw new Error('Motor de voz no disponible');
       setStatus('Preparando voz neural');
-      $('aiNote').textContent = 'Descargando por primera vez una voz femenina en español (aprox. 80 MB). Se ejecuta en este teléfono y no tiene costo.';
-      const base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium/';
-      piperEngine = await Piper.createEngine(base + 'es_ES-sharvard-medium.onnx', base + 'es_ES-sharvard-medium.onnx.json');
+      $('aiNote').textContent = 'Descargando por primera vez una voz femenina latinoamericana (acento argentino, no chileno; aprox. 140 MB). Se ejecuta en este teléfono y no tiene costo.';
+      const base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_AR/daniela/high/';
+      piperEngine = await Piper.createEngine(base + 'es_AR-daniela-high.onnx', base + 'es_AR-daniela-high.onnx.json');
       await Piper.getPhonemizer();
-      $('aiNote').textContent = 'Voz neural femenina en español lista. El audio se genera en este teléfono, sin API ni cobros.';
-      setStatus('Voz neural lista');
+      $('aiNote').textContent = 'Voz neural femenina latinoamericana lista (acento argentino). El audio se genera en este teléfono, sin API ni cobros.';
+      setStatus('Voz latinoamericana lista');
       return piperEngine;
     })();
     try { return await piperLoading; }
@@ -103,7 +103,7 @@
         if (!piperAudioContext) unlockAudio();
         if (piperAudioContext.state === 'suspended') await piperAudioContext.resume();
         if (piperSource) { try { piperSource.stop(); } catch (_) {} }
-        const pcm = await piperEngine.speak(text, { speakerId: 1, lengthScale: 1.04 });
+        const pcm = await piperEngine.speak(text, { lengthScale: 1.04 });
         const buffer = piperAudioContext.createBuffer(1, pcm.length, piperEngine.sampleRate);
         buffer.getChannelData(0).set(pcm);
         piperSource = piperAudioContext.createBufferSource();
