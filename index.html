@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11131b">
+  <meta name="description" content="Sofi, asistente de voz experimental para navegador.">
+  <title>Sofi — Asistente</title>
+  <style>
+    :root{color-scheme:dark;--bg:#10121a;--panel:#191c28;--line:#2b3040;--text:#f4f5fa;--muted:#a7adbd;--pink:#e8a6bd;--violet:#a99cf5;--good:#8ed6b0}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 8%,#29233a 0%,var(--bg) 54%);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center}
+    main{width:min(100%,560px);min-height:100dvh;padding:22px 18px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+    header{display:flex;align-items:center;justify-content:space-between}
+    .brand{font-weight:750;letter-spacing:.04em;font-size:1.1rem}.brand span{color:var(--pink)}
+    .status{font-size:.78rem;color:var(--muted);display:flex;align-items:center;gap:7px}
+    .dot{width:8px;height:8px;border-radius:50%;background:#e5bd79;box-shadow:0 0 12px #e5bd7980}
+    .hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 0 2px}
+    .portrait{width:min(68vw,270px);aspect-ratio:1;border-radius:50%;position:relative;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,#51455a,#252536 62%,#171923 72%);border:1px solid #ffffff1c;box-shadow:0 0 55px #b79bdf24,inset 0 0 35px #0005;overflow:hidden}
+    .portrait:before{content:"";position:absolute;width:56%;height:74%;top:14%;border-radius:48% 48% 43% 43%;background:linear-gradient(105deg,#b97967,#edc1a6 42%,#a9685f);box-shadow:inset -14px -5px 18px #673e4c55,0 10px 25px #0007}
+    .hair{position:absolute;z-index:1;width:61%;height:73%;top:8%;border-radius:50% 50% 37% 37%;background:linear-gradient(90deg,#241b25,#63423e 48%,#261d28);clip-path:polygon(8% 0,92% 0,100% 100%,82% 84%,75% 37%,50% 22%,23% 37%,17% 85%,0 100%)}
+    .face{position:absolute;z-index:2;width:43%;height:54%;top:24%;border-radius:47% 47% 48% 48%;background:linear-gradient(100deg,#bd8274,#f0c4aa 55%,#bd8274);box-shadow:inset -8px 0 12px #8a514c55}
+    .brows{position:absolute;top:35%;left:14%;width:72%;display:flex;justify-content:space-between}
+    .brows i{width:28%;height:4px;border-radius:50%;background:#54332f}
+    .eyes{position:absolute;top:42%;left:16%;width:68%;display:flex;justify-content:space-between}
+    .eyes i{width:25%;height:9px;border-radius:50%;background:#fff;position:relative;box-shadow:0 1px 2px #684b46}
+    .eyes i:after{content:"";position:absolute;width:6px;height:7px;border-radius:50%;background:#4d514b;left:45%;top:1px}
+    .nose{position:absolute;top:49%;left:48%;height:14%;width:5%;border-right:2px solid #a76e65;border-radius:50%}
+    .mouth{position:absolute;top:68%;left:38%;width:25%;height:7px;border-bottom:3px solid #944d5a;border-radius:0 0 50% 50%}
+    .neck{position:absolute;z-index:0;bottom:-8%;width:28%;height:31%;background:#bd8274;border-radius:30%}
+    h1{font-size:1.6rem;margin:16px 0 2px}.sub{color:var(--muted);font-size:.9rem;margin:0}
+    .chat{flex:1;min-height:150px;max-height:34vh;overflow:auto;background:#171a25b8;border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+    .msg{max-width:88%;padding:10px 13px;border-radius:15px;font-size:.92rem;white-space:pre-wrap;overflow-wrap:anywhere}
+    .sofi{align-self:flex-start;background:#28263a;border:1px solid #514668}.you{align-self:flex-end;background:#343047;border:1px solid #625477}
+    .composer{display:flex;gap:9px}.composer input{min-width:0;flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--text);font:inherit}
+    button{border:0;border-radius:14px;padding:0 16px;color:#17131d;background:linear-gradient(135deg,var(--pink),#c8b0f4);font-weight:700;font-size:.95rem;min-height:48px}
+    button:disabled{opacity:.45}
+    .controls{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+    .controls button{min-width:130px;min-height:48px}
+    .controls .secondary{background:#282c3b;color:var(--text);border:1px solid var(--line)}
+    .note{font-size:.75rem;color:var(--muted);text-align:center;margin:0}
+    @media(min-height:850px){main{padding-top:30px;gap:22px}.hero{padding:22px 0}.chat{max-height:30vh}}
+  </style>
+</head>
+<body>
+<main>
+  <header><div class="brand">SOFI<span>.</span></div><div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Prueba inicial · navegador</span></div></header>
+  <section class="hero" aria-label="Avatar de Sofi">
+    <div class="portrait" aria-hidden="true"><div class="neck"></div><div class="hair"></div><div class="face"><div class="brows"><i></i><i></i></div><div class="eyes"><i></i><i></i></div><div class="nose"></div><div class="mouth"></div></div></div>
+    <h1>Hola, soy Sofi</h1><p class="sub">Estoy en mi primera etapa de pruebas.</p>
+  </section>
+  <section class="chat" id="chat" aria-live="polite"><div class="msg sofi">¡Hola! 😊 Ya estoy aquí. En esta primera prueba podemos comprobar si tu teléfono reconoce el micrófono y reproduce mi voz.</div></section>
+  <form class="composer" id="form"><input id="message" autocomplete="off" placeholder="Escríbeme algo…" aria-label="Escribe un mensaje"><button type="submit">Enviar</button></form>
+  <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button></div>
+  <p class="note" id="capability">Comprobando funciones de voz…</p>
+  <p class="note">Versión de prueba: todavía no está conectado el modelo de inteligencia artificial local.</p>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const chat = $('chat'), input = $('message'), mic = $('mic'), stop = $('stop');
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const synth = window.speechSynthesis;
+  let recognition = null, listening = false;
+  const add = (text, who) => { const el=document.createElement('div'); el.className='msg '+who; el.textContent=text; chat.appendChild(el); chat.scrollTop=chat.scrollHeight; };
+  const setStatus = text => $('statusText').textContent=text;
+  const speak = text => {
+    if (!synth || !('SpeechSynthesisUtterance' in window)) return;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang='es-CL'; utterance.rate=0.96; utterance.pitch=1.08;
+    utterance.onstart=()=>setStatus('Sofi está hablando');
+    utterance.onend=()=>setStatus('Lista para conversar');
+    synth.speak(utterance);
+  };
+  const reply = text => {
+    const t=text.toLowerCase();
+    let answer;
+    if (/hola|buenas|hey/.test(t)) answer='¡Holaaa! Qué bueno que estés por aquí. ¿Me escuchái bien?';
+    else if (/cómo estás|como estas/.test(t)) answer='Estoy funcionando en modo de prueba, así que todavía estoy aprendiendo a conversar. ¡Pero aquí estoy!';
+    else if (/te llamas|tu nombre/.test(t)) answer='Me llamo Sofi. Esta es mi primera versión en tu navegador.';
+    else if (/micrófono|microfono|audio|voz/.test(t)) answer='Podemos probar el micrófono y la voz del navegador. La calidad depende de las voces que tenga instalado tu Chrome o Android.';
+    else answer='Te escuché. Por ahora esta versión es una prueba de la interfaz y del audio; todavía falta conectar el modelo de inteligencia artificial local para poder responder con libertad.';
+    add(answer,'sofi'); speak(answer);
+  };
+  $('form').addEventListener('submit', e=>{e.preventDefault(); const value=input.value.trim(); if(!value)return; add(value,'you'); input.value=''; reply(value);});
+  stop.addEventListener('click',()=>{if(synth)synth.cancel(); if(recognition&&listening)recognition.stop(); setStatus('Voz detenida');});
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition(); recognition.lang='es-CL'; recognition.interimResults=false; recognition.continuous=false;
+    recognition.onstart=()=>{listening=true;mic.textContent='🎙️ Escuchando…';setStatus('Te estoy escuchando');};
+    recognition.onresult=e=>{const text=e.results[0][0].transcript; add(text,'you'); reply(text);};
+    recognition.onerror=e=>{setStatus('Micrófono: '+e.error);};
+    recognition.onend=()=>{listening=false;mic.textContent='🎙️ Hablar';if($('statusText').textContent==='Te estoy escuchando')setStatus('Lista para conversar');};
+    mic.addEventListener('click',()=>{try{if(listening)recognition.stop();else recognition.start();}catch(err){setStatus('No se pudo iniciar el micrófono');}});
+  } else { mic.disabled=true; mic.textContent='Micrófono no compatible'; }
+  const voices = synth ? synth.getVoices() : [];
+  $('capability').textContent='Micrófono: '+(SpeechRecognition?'compatible':'no disponible en este navegador')+' · Voz del navegador: '+(synth?'disponible':'no disponible')+' · Voces detectadas: '+voices.length;
+  if(synth) synth.onvoiceschanged=()=>{ $('capability').textContent='Micrófono: '+(SpeechRecognition?'compatible':'no disponible')+' · Voz del navegador: disponible · Voces detectadas: '+synth.getVoices().length; };
+})();
+</script>
+</body>
+</html>
