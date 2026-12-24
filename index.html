@@ -54,6 +54,7 @@
   <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button><button id="loadAI" class="secondary" type="button">↻ Reintentar IA local</button></div>
   <p class="note" id="capability">Comprobando voz neural y micrófono…</p>
   <p class="note" id="aiNote">Sofi intentará iniciar automáticamente su modelo gratuito en este teléfono. La primera descarga requiere conexión Wi-Fi y puede tardar.</p>
+  <p class="note" id="voiceNote">Voz neural local femenina: Daniela, acento argentino (no chileno). Primera descarga aproximada: 140 MB; después se conserva en la caché del navegador. Sin API ni cobros.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/gh/piper-tts/piper-tts.github.io@main/vendor/ort/ort.wasm.min.js"></script>
 <script src="https://cdn.jsdelivr.net/gh/piper-tts/piper-tts.github.io@main/vendor/phonemize/piper_phonemize.js"></script>
@@ -81,10 +82,12 @@
       if (!window.Piper || !window.createPiperPhonemize || !window.ort) throw new Error('Motor de voz no disponible');
       setStatus('Preparando voz neural');
       $('aiNote').textContent = 'Descargando por primera vez una voz femenina latinoamericana (acento argentino, no chileno; aprox. 140 MB). Se ejecuta en este teléfono y no tiene costo.';
+      $('voiceNote').textContent = 'Descargando la voz Daniela (acento argentino). Primera descarga aproximada: 140 MB; no hay cobro por uso.';
       const base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_AR/daniela/high/';
       piperEngine = await Piper.createEngine(base + 'es_AR-daniela-high.onnx', base + 'es_AR-daniela-high.onnx.json');
       await Piper.getPhonemizer();
       $('aiNote').textContent = 'Voz neural femenina latinoamericana lista (acento argentino). El audio se genera en este teléfono, sin API ni cobros.';
+      $('voiceNote').textContent = 'Voz neural Daniela lista. Se genera localmente en el teléfono; no es la voz personalizada chilena de ElevenLabs.';
       setStatus('Voz latinoamericana lista');
       return piperEngine;
     })();
@@ -92,6 +95,7 @@
     catch (err) {
       piperEngine = null;
       $('aiNote').textContent = 'No se pudo cargar la voz neural. Sofi usará la voz disponible en Chrome; no se generó ningún cobro.';
+      $('voiceNote').textContent = 'La voz neural no pudo cargarse; queda activa la voz de Chrome como respaldo. Sin cobros.';
       setStatus('Voz neural no disponible');
       throw err;
     } finally { piperLoading = null; }
