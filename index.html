@@ -52,9 +52,12 @@
   <section class="chat" id="chat" aria-live="polite"><div class="msg sofi">¡Hola! 😊 Ya estoy aquí. En esta primera prueba podemos comprobar si tu teléfono reconoce el micrófono y reproduce mi voz.</div></section>
   <form class="composer" id="form"><input id="message" autocomplete="off" placeholder="Escríbeme algo…" aria-label="Escribe un mensaje"><button type="submit">Enviar</button></form>
   <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button><button id="loadAI" class="secondary" type="button">↻ Reintentar IA local</button></div>
-  <p class="note" id="capability">Comprobando funciones de voz…</p>
+  <p class="note" id="capability">Comprobando voz neural y micrófono…</p>
   <p class="note" id="aiNote">Sofi intentará iniciar automáticamente su modelo gratuito en este teléfono. La primera descarga requiere conexión Wi-Fi y puede tardar.</p>
 </main>
+<script src="https://raw.githubusercontent.com/piper-tts/piper-tts.github.io/main/vendor/ort/ort.wasm.min.js"></script>
+<script src="https://raw.githubusercontent.com/piper-tts/piper-tts.github.io/main/vendor/phonemize/piper_phonemize.js"></script>
+<script src="./piper-browser.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -62,9 +65,56 @@
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const synth = window.speechSynthesis;
   let recognition = null, listening = false, localEngine = null, aiLoading = false;
+  let piperEngine = null, piperLoading = null, piperAudioContext = null, piperSource = null;
   const add = (text, who) => { const el=document.createElement('div'); el.className='msg '+who; el.textContent=text; chat.appendChild(el); chat.scrollTop=chat.scrollHeight; };
   const setStatus = text => $('statusText').textContent=text;
-  const speak = text => {
+  const unlockAudio = () => {
+    try {
+      if (!piperAudioContext) piperAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+      if (piperAudioContext.state === 'suspended') piperAudioContext.resume().catch(()=>{});
+    } catch (_) {}
+  };
+  const initPiper = async () => {
+    if (piperEngine) return piperEngine;
+    if (piperLoading) return piperLoading;
+    piperLoading = (async () => {
+      if (!window.Piper || !window.createPiperPhonemize || !window.ort) throw new Error('Motor de voz no disponible');
+      setStatus('Preparando voz neural');
+      $('aiNote').textContent = 'Descargando por primera vez una voz femenina en español (aprox. 80 MB). Se ejecuta en este teléfono y no tiene costo.';
+      const base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium/';
+      piperEngine = await Piper.createEngine(base + 'es_ES-sharvard-medium.onnx', base + 'es_ES-sharvard-medium.onnx.json');
+      await Piper.getPhonemizer();
+      $('aiNote').textContent = 'Voz neural femenina en español lista. El audio se genera en este teléfono, sin API ni cobros.';
+      setStatus('Voz neural lista');
+      return piperEngine;
+    })();
+    try { return await piperLoading; }
+    catch (err) {
+      piperEngine = null;
+      $('aiNote').textContent = 'No se pudo cargar la voz neural. Sofi usará la voz disponible en Chrome; no se generó ningún cobro.';
+      setStatus('Voz neural no disponible');
+      throw err;
+    } finally { piperLoading = null; }
+  };
+  const speak = async text => {
+    if (piperLoading || piperEngine) {
+      try {
+        await initPiper();
+        if (!piperAudioContext) unlockAudio();
+        if (piperAudioContext.state === 'suspended') await piperAudioContext.resume();
+        if (piperSource) { try { piperSource.stop(); } catch (_) {} }
+        const pcm = await piperEngine.speak(text, { speakerId: 1, lengthScale: 1.04 });
+        const buffer = piperAudioContext.createBuffer(1, pcm.length, piperEngine.sampleRate);
+        buffer.getChannelData(0).set(pcm);
+        piperSource = piperAudioContext.createBufferSource();
+        piperSource.buffer = buffer;
+        piperSource.connect(piperAudioContext.destination);
+        piperSource.onended = () => { piperSource = null; setStatus('Lista para conversar'); };
+        setStatus('Sofi está hablando');
+        piperSource.start();
+        return;
+      } catch (err) { console.warn('Piper TTS:', err); }
+    }
     if (!synth || !('SpeechSynthesisUtterance' in window)) return;
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
@@ -96,7 +146,7 @@
     if (/hola|buenas|hey/.test(t)) answer='¡Holaaa! Qué bueno que estés por aquí. ¿Me escuchái bien?';
     else if (/cómo estás|como estas/.test(t)) answer='Estoy funcionando en modo de prueba, así que todavía estoy aprendiendo a conversar. ¡Pero aquí estoy!';
     else if (/te llamas|tu nombre/.test(t)) answer='Me llamo Sofi. Esta es mi primera versión en tu navegador.';
-    else if (/micrófono|microfono|audio|voz/.test(t)) answer='Podemos probar el micrófono y la voz del navegador. La calidad depende de las voces que tenga instalado tu Chrome o Android.';
+    else if (/micrófono|microfono|audio|voz/.test(t)) answer='Podemos probar el micrófono y la voz del navegador. Estoy probando una voz neural femenina local; si no carga, usaré la voz de Chrome.';
     else answer='Te escuché. Por ahora esta versión es una prueba de la interfaz y del audio; todavía estoy en modo de prueba. Activa la IA local con el botón para conversar con más libertad.';
     add(answer,'sofi'); speak(answer);
   };
@@ -137,15 +187,15 @@
   };
   $('loadAI').addEventListener('click', loadLocalAI);
   window.addEventListener('load', () => loadLocalAI(), { once: true });
-  $('form').addEventListener('submit', e=>{e.preventDefault(); const value=input.value.trim(); if(!value)return; add(value,'you'); input.value=''; reply(value);});
-  stop.addEventListener('click',()=>{if(synth)synth.cancel(); if(recognition&&listening)recognition.stop(); setStatus('Voz detenida');});
+  $('form').addEventListener('submit', e=>{e.preventDefault(); const value=input.value.trim(); if(!value)return; unlockAudio(); initPiper().catch(()=>{}); add(value,'you'); input.value=''; reply(value);});
+  stop.addEventListener('click',()=>{if(synth)synth.cancel(); if(piperSource){try{piperSource.stop();}catch(_){} piperSource=null;} if(recognition&&listening)recognition.stop(); setStatus('Voz detenida');});
   if (SpeechRecognition) {
     recognition = new SpeechRecognition(); recognition.lang='es-CL'; recognition.interimResults=false; recognition.continuous=false;
     recognition.onstart=()=>{listening=true;mic.textContent='🎙️ Escuchando…';setStatus('Te estoy escuchando');};
     recognition.onresult=e=>{const text=e.results[0][0].transcript; add(text,'you'); reply(text);};
     recognition.onerror=e=>{setStatus('Micrófono: '+e.error);};
     recognition.onend=()=>{listening=false;mic.textContent='🎙️ Hablar';if($('statusText').textContent==='Te estoy escuchando')setStatus('Lista para conversar');};
-    mic.addEventListener('click',()=>{try{if(listening)recognition.stop();else recognition.start();}catch(err){setStatus('No se pudo iniciar el micrófono');}});
+    mic.addEventListener('click',()=>{unlockAudio(); initPiper().catch(()=>{}); try{if(listening)recognition.stop();else recognition.start();}catch(err){setStatus('No se pudo iniciar el micrófono');}});
   } else { mic.disabled=true; mic.textContent='Micrófono no compatible'; }
   const voices = synth ? synth.getVoices() : [];
   $('capability').textContent='Micrófono: '+(SpeechRecognition?'compatible':'no disponible en este navegador')+' · Voz del navegador: '+(synth?'disponible':'no disponible')+' · Voces detectadas: '+voices.length+' · WebGPU: '+('gpu' in navigator?'disponible':'no disponible');
