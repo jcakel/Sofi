@@ -51,9 +51,9 @@
   </section>
   <section class="chat" id="chat" aria-live="polite"><div class="msg sofi">¡Hola! 😊 Ya estoy aquí. En esta primera prueba podemos comprobar si tu teléfono reconoce el micrófono y reproduce mi voz.</div></section>
   <form class="composer" id="form"><input id="message" autocomplete="off" placeholder="Escríbeme algo…" aria-label="Escribe un mensaje"><button type="submit">Enviar</button></form>
-  <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button><button id="loadAI" class="secondary" type="button">🧠 Activar IA local</button></div>
+  <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button><button id="loadAI" class="secondary" type="button">↻ Reintentar IA local</button></div>
   <p class="note" id="capability">Comprobando funciones de voz…</p>
-  <p class="note" id="aiNote">La IA local es opcional: al activarla se descargará un modelo gratuito en este dispositivo. Puede ocupar varios GB y requiere WebGPU.</p>
+  <p class="note" id="aiNote">Sofi intentará iniciar automáticamente su modelo gratuito en este teléfono. La primera descarga requiere conexión Wi-Fi y puede tardar.</p>
 </main>
 <script>
 (() => {
@@ -100,17 +100,17 @@
     else answer='Te escuché. Por ahora esta versión es una prueba de la interfaz y del audio; todavía estoy en modo de prueba. Activa la IA local con el botón para conversar con más libertad.';
     add(answer,'sofi'); speak(answer);
   };
-  $('loadAI').addEventListener('click', async () => {
+  const loadLocalAI = async () => {
     if (localEngine || aiLoading) return;
     if (!('gpu' in navigator)) {
-      $('aiNote').textContent = 'Este navegador no ofrece WebGPU. Sofi seguirá funcionando en modo de prueba, sin cobros.';
-      setStatus('WebGPU no disponible');
+      $('aiNote').textContent = 'Este navegador no ofrece WebGPU. Este teléfono/navegador no puede ejecutar el modelo local. No se generarán cargos.';
+      setStatus('WebGPU no disponible'); $('loadAI').textContent='IA no compatible'; $('loadAI').disabled=true;
       return;
     }
     aiLoading = true;
     $('loadAI').disabled = true;
     $('loadAI').textContent = 'Preparando IA…';
-    $('aiNote').textContent = 'Conectando con el motor local gratuito. La primera descarga puede ser grande; usa Wi-Fi y deja Sofi abierta.';
+    $('aiNote').textContent = 'Descargando el modelo gratuito en este dispositivo. Mantén Sofi abierta y usa Wi-Fi.';
     try {
       const webllm = await import('https://esm.sh/@mlc-ai/web-llm');
       localEngine = await webllm.CreateMLCEngine('Qwen2.5-1.5B-Instruct-q4f16_1-MLC', {
@@ -129,12 +129,14 @@
       localEngine = null;
       $('loadAI').disabled = false;
       $('loadAI').textContent = '🧠 Reintentar IA local';
-      $('aiNote').textContent = 'No pude iniciar el modelo en este navegador o dispositivo. No se realizó ningún pago. Puedes seguir usando las pruebas de voz.';
+      $('aiNote').textContent = 'No pude iniciar el modelo local. No se generó ningún cobro. Pulsa «Reintentar IA local» o revisa Chrome/WebGPU.';
       setStatus('No se pudo iniciar IA local');
     } finally {
       aiLoading = false;
     }
-  });
+  };
+  $('loadAI').addEventListener('click', loadLocalAI);
+  window.addEventListener('load', () => loadLocalAI(), { once: true });
   $('form').addEventListener('submit', e=>{e.preventDefault(); const value=input.value.trim(); if(!value)return; add(value,'you'); input.value=''; reply(value);});
   stop.addEventListener('click',()=>{if(synth)synth.cancel(); if(recognition&&listening)recognition.stop(); setStatus('Voz detenida');});
   if (SpeechRecognition) {
