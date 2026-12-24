@@ -51,9 +51,9 @@
   </section>
   <section class="chat" id="chat" aria-live="polite"><div class="msg sofi">¡Hola! 😊 Ya estoy aquí. En esta primera prueba podemos comprobar si tu teléfono reconoce el micrófono y reproduce mi voz.</div></section>
   <form class="composer" id="form"><input id="message" autocomplete="off" placeholder="Escríbeme algo…" aria-label="Escribe un mensaje"><button type="submit">Enviar</button></form>
-  <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button></div>
+  <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button><button id="loadAI" class="secondary" type="button">🧠 Activar IA local</button></div>
   <p class="note" id="capability">Comprobando funciones de voz…</p>
-  <p class="note">Versión de prueba: todavía no está conectado el modelo de inteligencia artificial local.</p>
+  <p class="note" id="aiNote">La IA local es opcional: al activarla se descargará un modelo gratuito en este dispositivo. Puede ocupar varios GB y requiere WebGPU.</p>
 </main>
 <script>
 (() => {
@@ -61,7 +61,7 @@
   const chat = $('chat'), input = $('message'), mic = $('mic'), stop = $('stop');
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const synth = window.speechSynthesis;
-  let recognition = null, listening = false;
+  let recognition = null, listening = false, localEngine = null, aiLoading = false;
   const add = (text, who) => { const el=document.createElement('div'); el.className='msg '+who; el.textContent=text; chat.appendChild(el); chat.scrollTop=chat.scrollHeight; };
   const setStatus = text => $('statusText').textContent=text;
   const speak = text => {
@@ -83,6 +83,41 @@
     else answer='Te escuché. Por ahora esta versión es una prueba de la interfaz y del audio; todavía falta conectar el modelo de inteligencia artificial local para poder responder con libertad.';
     add(answer,'sofi'); speak(answer);
   };
+  $('loadAI').addEventListener('click', async () => {
+    if (localEngine || aiLoading) return;
+    if (!('gpu' in navigator)) {
+      $('aiNote').textContent = 'Este navegador no ofrece WebGPU. Sofi seguirá funcionando en modo de prueba, sin cobros.';
+      setStatus('WebGPU no disponible');
+      return;
+    }
+    aiLoading = true;
+    $('loadAI').disabled = true;
+    $('loadAI').textContent = 'Preparando IA…';
+    $('aiNote').textContent = 'Conectando con el motor local gratuito. La primera descarga puede ser grande; usa Wi-Fi y deja Sofi abierta.';
+    try {
+      const webllm = await import('https://esm.sh/@mlc-ai/web-llm');
+      localEngine = await webllm.CreateMLCEngine('Qwen2.5-1.5B-Instruct-q4f16_1-MLC', {
+        initProgressCallback: progress => {
+          const p = Math.round((progress.progress || 0) * 100);
+          $('aiNote').textContent = progress.text || ('Descargando/preparando modelo: ' + p + '%');
+          setStatus('Preparando IA local');
+        }
+      });
+      $('loadAI').textContent = '✓ IA local activa';
+      $('aiNote').textContent = 'IA ejecutándose en este dispositivo. No se envían tus mensajes a una API ni se generan cargos. El modelo queda sujeto a la memoria y capacidad del teléfono.';
+      setStatus('IA local lista');
+      add('¡Ya tengo mi motor de conversación local! Probemos cómo funciona. 😊','sofi');
+      speak('¡Ya tengo mi motor de conversación local! Probemos cómo funciona.');
+    } catch (err) {
+      localEngine = null;
+      $('loadAI').disabled = false;
+      $('loadAI').textContent = '🧠 Reintentar IA local';
+      $('aiNote').textContent = 'No pude iniciar el modelo en este navegador o dispositivo. No se realizó ningún pago. Puedes seguir usando las pruebas de voz.';
+      setStatus('No se pudo iniciar IA local');
+    } finally {
+      aiLoading = false;
+    }
+  });
   $('form').addEventListener('submit', e=>{e.preventDefault(); const value=input.value.trim(); if(!value)return; add(value,'you'); input.value=''; reply(value);});
   stop.addEventListener('click',()=>{if(synth)synth.cancel(); if(recognition&&listening)recognition.stop(); setStatus('Voz detenida');});
   if (SpeechRecognition) {
@@ -94,7 +129,7 @@
     mic.addEventListener('click',()=>{try{if(listening)recognition.stop();else recognition.start();}catch(err){setStatus('No se pudo iniciar el micrófono');}});
   } else { mic.disabled=true; mic.textContent='Micrófono no compatible'; }
   const voices = synth ? synth.getVoices() : [];
-  $('capability').textContent='Micrófono: '+(SpeechRecognition?'compatible':'no disponible en este navegador')+' · Voz del navegador: '+(synth?'disponible':'no disponible')+' · Voces detectadas: '+voices.length;
+  $('capability').textContent='Micrófono: '+(SpeechRecognition?'compatible':'no disponible en este navegador')+' · Voz del navegador: '+(synth?'disponible':'no disponible')+' · Voces detectadas: '+voices.length+' · WebGPU: '+('gpu' in navigator?'disponible':'no disponible');
   if(synth) synth.onvoiceschanged=()=>{ $('capability').textContent='Micrófono: '+(SpeechRecognition?'compatible':'no disponible')+' · Voz del navegador: disponible · Voces detectadas: '+synth.getVoices().length; };
 })();
 </script>
