@@ -53,8 +53,8 @@
   <form class="composer" id="form"><input id="message" autocomplete="off" placeholder="Escríbeme algo…" aria-label="Escribe un mensaje"><button type="submit">Enviar</button></form>
   <div class="controls"><button id="mic" type="button">🎙️ Hablar</button><button id="stop" class="secondary" type="button">Detener voz</button><button id="loadAI" class="secondary" type="button">↻ Reintentar IA local</button></div>
   <p class="note" id="capability">Comprobando voz neural y micrófono…</p>
-  <p class="note" id="aiNote">Sofi intentará iniciar automáticamente su modelo gratuito en este teléfono. La primera descarga requiere conexión Wi-Fi y puede tardar.</p>
-  <p class="note" id="voiceNote">Voz neural local femenina: Daniela, acento argentino (no chileno). Primera descarga aproximada: 140 MB; después se conserva en la caché del navegador. Sin API ni cobros.</p>
+  <p class="note" id="aiNote">La conversación usa el modelo local del dispositivo; la voz se genera con ElevenLabs.</p>
+  <p class="note" id="voiceNote">Voz personalizada Sofi – Chilena Vitacura mediante ElevenLabs. El uso depende de los caracteres gratuitos disponibles en tu cuenta.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/gh/piper-tts/piper-tts.github.io@main/vendor/ort/ort.wasm.min.js"></script>
 <script src="https://cdn.jsdelivr.net/gh/piper-tts/piper-tts.github.io@main/vendor/phonemize/piper_phonemize.js"></script>
@@ -67,6 +67,8 @@
   const synth = window.speechSynthesis;
   let recognition = null, listening = false, localEngine = null, aiLoading = false;
   let piperEngine = null, piperLoading = null, piperAudioContext = null, piperSource = null;
+  let elevenAudio = null;
+  const ELEVENLABS_WORKER = 'https://sofi-voice.jcakel.workers.dev/';
   const add = (text, who) => { const el=document.createElement('div'); el.className='msg '+who; el.textContent=text; chat.appendChild(el); chat.scrollTop=chat.scrollHeight; };
   const setStatus = text => $('statusText').textContent=text;
   const unlockAudio = () => {
@@ -87,7 +89,7 @@
       piperEngine = await Piper.createEngine(base + 'es_AR-daniela-high.onnx', base + 'es_AR-daniela-high.onnx.json');
       await Piper.getPhonemizer();
       $('aiNote').textContent = 'Voz neural femenina latinoamericana lista (acento argentino). El audio se genera en este teléfono, sin API ni cobros.';
-      $('voiceNote').textContent = 'Voz neural Daniela lista. Se genera localmente en el teléfono; no es la voz personalizada chilena de ElevenLabs.';
+      $('voiceNote').textContent = 'Voz principal: Sofi – Chilena Vitacura, generada por ElevenLabs.';
       setStatus('Voz latinoamericana lista');
       return piperEngine;
     })();
@@ -101,31 +103,61 @@
     } finally { piperLoading = null; }
   };
   const speak = async text => {
-    if (piperLoading || piperEngine) {
-      try {
-        await initPiper();
-        if (!piperAudioContext) unlockAudio();
-        if (piperAudioContext.state === 'suspended') await piperAudioContext.resume();
-        if (piperSource) { try { piperSource.stop(); } catch (_) {} }
-        const pcm = await piperEngine.speak(text, { lengthScale: 1.04 });
-        const buffer = piperAudioContext.createBuffer(1, pcm.length, piperEngine.sampleRate);
-        buffer.getChannelData(0).set(pcm);
-        piperSource = piperAudioContext.createBufferSource();
-        piperSource.buffer = buffer;
-        piperSource.connect(piperAudioContext.destination);
-        piperSource.onended = () => { piperSource = null; setStatus('Lista para conversar'); };
-        setStatus('Sofi está hablando');
-        piperSource.start();
-        return;
-      } catch (err) { console.warn('Piper TTS:', err); }
+    try {
+      if (elevenAudio) { elevenAudio.pause(); elevenAudio.src = ''; elevenAudio = null; }
+      setStatus('Generando voz de Sofi');
+      const response = await fetch(ELEVENLABS_WORKER, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.slice(0, 600) })
+      });
+      if (!response.ok) {
+        let detail = {};
+        try { detail = await response.json(); } catch (_) {}
+        throw new Error(detail.error || ('Error de voz ' + response.status));
+      }
+      const audioBlob = await response.blob();
+      if (!audioBlob.size) throw new Error('ElevenLabs devolvió un audio vacío.');
+      const audioUrl = URL.createObjectURL(audioBlob);
+      elevenAudio = new Audio(audioUrl);
+      elevenAudio.onended = () => {
+        URL.revokeObjectURL(audioUrl);
+        elevenAudio = null;
+        setStatus('Lista para conversar');
+      };
+      elevenAudio.onerror = () => {
+        URL.revokeObjectURL(audioUrl);
+        elevenAudio = null;
+        setStatus('No se pudo reproducir el audio');
+      };
+      await elevenAudio.play();
+      setStatus('Sofi está hablando · ElevenLabs');
+      return;
+    } catch (err) {
+      console.error('ElevenLabs TTS:', err);
+      setStatus('Error de voz ElevenLabs: ' + (err.message || 'sin conexión'));
+      $('voiceNote').textContent = 'No se pudo generar la voz de ElevenLabs: ' + (err.message || 'error desconocido') + '. Revisa la clave y el saldo gratuito.';
+      // Respaldo local/navegador, sin llamar a otro servicio de pago.
+      if (piperEngine) {
+        try {
+          if (!piperAudioContext) unlockAudio();
+          if (piperAudioContext.state === 'suspended') await piperAudioContext.resume();
+          const pcm = await piperEngine.speak(text, { lengthScale: 1.04 });
+          const buffer = piperAudioContext.createBuffer(1, pcm.length, piperEngine.sampleRate);
+          buffer.getChannelData(0).set(pcm);
+          piperSource = piperAudioContext.createBufferSource();
+          piperSource.buffer = buffer;
+          piperSource.connect(piperAudioContext.destination);
+          piperSource.start();
+          return;
+        } catch (_) {}
+      }
+      if (synth && 'SpeechSynthesisUtterance' in window) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'es-CL'; utterance.rate = 0.96; utterance.pitch = 1.08;
+        synth.speak(utterance);
+      }
     }
-    if (!synth || !('SpeechSynthesisUtterance' in window)) return;
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang='es-CL'; utterance.rate=0.96; utterance.pitch=1.08;
-    utterance.onstart=()=>setStatus('Sofi está hablando');
-    utterance.onend=()=>setStatus('Lista para conversar');
-    synth.speak(utterance);
   };
   const reply = async text => {
     if (localEngine) {
@@ -191,15 +223,15 @@
   };
   $('loadAI').addEventListener('click', loadLocalAI);
   window.addEventListener('load', () => loadLocalAI(), { once: true });
-  $('form').addEventListener('submit', e=>{e.preventDefault(); const value=input.value.trim(); if(!value)return; unlockAudio(); initPiper().catch(()=>{}); add(value,'you'); input.value=''; reply(value);});
-  stop.addEventListener('click',()=>{if(synth)synth.cancel(); if(piperSource){try{piperSource.stop();}catch(_){} piperSource=null;} if(recognition&&listening)recognition.stop(); setStatus('Voz detenida');});
+  $('form').addEventListener('submit', e=>{e.preventDefault(); const value=input.value.trim(); if(!value)return; unlockAudio(); add(value,'you'); input.value=''; reply(value);});
+  stop.addEventListener('click',()=>{if(elevenAudio){elevenAudio.pause();elevenAudio.src='';elevenAudio=null;} if(synth)synth.cancel(); if(piperSource){try{piperSource.stop();}catch(_){} piperSource=null;} if(recognition&&listening)recognition.stop(); setStatus('Voz detenida');});
   if (SpeechRecognition) {
     recognition = new SpeechRecognition(); recognition.lang='es-CL'; recognition.interimResults=false; recognition.continuous=false;
     recognition.onstart=()=>{listening=true;mic.textContent='🎙️ Escuchando…';setStatus('Te estoy escuchando');};
     recognition.onresult=e=>{const text=e.results[0][0].transcript; add(text,'you'); reply(text);};
     recognition.onerror=e=>{setStatus('Micrófono: '+e.error);};
     recognition.onend=()=>{listening=false;mic.textContent='🎙️ Hablar';if($('statusText').textContent==='Te estoy escuchando')setStatus('Lista para conversar');};
-    mic.addEventListener('click',()=>{unlockAudio(); initPiper().catch(()=>{}); try{if(listening)recognition.stop();else recognition.start();}catch(err){setStatus('No se pudo iniciar el micrófono');}});
+    mic.addEventListener('click',()=>{unlockAudio(); try{if(listening)recognition.stop();else recognition.start();}catch(err){setStatus('No se pudo iniciar el micrófono');}});
   } else { mic.disabled=true; mic.textContent='Micrófono no compatible'; }
   const voices = synth ? synth.getVoices() : [];
   $('capability').textContent='Micrófono: '+(SpeechRecognition?'compatible':'no disponible en este navegador')+' · Voz del navegador: '+(synth?'disponible':'no disponible')+' · Voces detectadas: '+voices.length+' · WebGPU: '+('gpu' in navigator?'disponible':'no disponible');
