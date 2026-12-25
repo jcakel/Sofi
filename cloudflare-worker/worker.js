@@ -4,7 +4,7 @@
  * Add ELEVENLABS_API_KEY as a Worker Secret; never put it in GitHub.
  */
 const ALLOWED_ORIGIN = "https://jcakel.github.io";
-const VOICE_ID = "mrUQFp8ESjvqJ1r5kIBp";
+const VOICE_ID = "flxO9ipEybUwYQCqeNOK";
 const MODEL_ID = "eleven_turbo_v2_5";
 const MAX_CHARS = 600;
 
